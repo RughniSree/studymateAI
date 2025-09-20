@@ -1,0 +1,1435 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>StudyMate AI - PDF Q&A System</title>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.0/chart.min.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/mammoth/1.6.0/mammoth.browser.min.js"></script>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        body {
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 50%, #f093fb 100%);
+            min-height: 100vh;
+            color: white;
+            overflow-x: hidden;
+        }
+
+        .header {
+            background: rgba(255, 255, 255, 0.1);
+            backdrop-filter: blur(20px);
+            padding: 20px 0;
+            border-bottom: 1px solid rgba(255, 255, 255, 0.2);
+        }
+
+        .header-content {
+            max-width: 1400px;
+            margin: 0 auto;
+            padding: 0 20px;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+        }
+
+        .logo {
+            display: flex;
+            align-items: center;
+            gap: 12px;
+            font-size: 1.8em;
+            font-weight: bold;
+        }
+
+        .status-badge {
+            background: linear-gradient(45deg, #4ade80, #22c55e);
+            padding: 6px 12px;
+            border-radius: 20px;
+            font-size: 0.8em;
+            font-weight: 500;
+        }
+
+        .main-container {
+            max-width: 1400px;
+            margin: 0 auto;
+            padding: 30px 20px;
+            display: grid;
+            grid-template-columns: 1fr 400px;
+            gap: 30px;
+        }
+
+        .left-panel {
+            display: flex;
+            flex-direction: column;
+            gap: 25px;
+        }
+
+        .upload-section {
+            background: rgba(255, 255, 255, 0.1);
+            backdrop-filter: blur(20px);
+            border-radius: 20px;
+            padding: 30px;
+            border: 1px solid rgba(255, 255, 255, 0.2);
+            text-align: center;
+        }
+
+        .upload-zone {
+            border: 2px dashed rgba(255, 255, 255, 0.4);
+            border-radius: 15px;
+            padding: 40px 20px;
+            cursor: pointer;
+            transition: all 0.3s ease;
+            position: relative;
+            overflow: hidden;
+        }
+
+        .upload-zone:hover {
+            border-color: rgba(255, 255, 255, 0.8);
+            background: rgba(255, 255, 255, 0.05);
+            transform: scale(1.02);
+        }
+
+        .upload-zone.processing {
+            border-color: #f59e0b;
+            background: rgba(245, 158, 11, 0.1);
+        }
+
+        .upload-zone.success {
+            border-color: #10b981;
+            background: rgba(16, 185, 129, 0.1);
+        }
+
+        .upload-content {
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            gap: 15px;
+        }
+
+        .upload-icon {
+            font-size: 4em;
+            animation: float 3s ease-in-out infinite;
+        }
+
+        @keyframes float {
+            0%, 100% { transform: translateY(0px); }
+            50% { transform: translateY(-10px); }
+        }
+
+        .upload-text {
+            font-size: 1.2em;
+            font-weight: 500;
+        }
+
+        .upload-subtext {
+            font-size: 0.9em;
+            color: rgba(255, 255, 255, 0.7);
+        }
+
+        .progress-bar {
+            width: 100%;
+            height: 6px;
+            background: rgba(255, 255, 255, 0.2);
+            border-radius: 3px;
+            margin-top: 15px;
+            overflow: hidden;
+            display: none;
+        }
+
+        .progress-fill {
+            height: 100%;
+            background: linear-gradient(45deg, #4ade80, #22c55e);
+            width: 0%;
+            transition: width 0.3s ease;
+        }
+
+        .chat-container {
+            background: rgba(255, 255, 255, 0.1);
+            backdrop-filter: blur(20px);
+            border-radius: 20px;
+            border: 1px solid rgba(255, 255, 255, 0.2);
+            height: 500px;
+            display: flex;
+            flex-direction: column;
+        }
+
+        .chat-header {
+            padding: 20px 25px;
+            border-bottom: 1px solid rgba(255, 255, 255, 0.2);
+            display: flex;
+            align-items: center;
+            gap: 12px;
+        }
+
+        .chat-messages {
+            flex: 1;
+            padding: 20px;
+            overflow-y: auto;
+            scroll-behavior: smooth;
+        }
+
+        .message {
+            display: flex;
+            gap: 12px;
+            margin-bottom: 20px;
+            animation: slideIn 0.3s ease-out;
+        }
+
+        .message.user {
+            flex-direction: row-reverse;
+        }
+
+        @keyframes slideIn {
+            from {
+                opacity: 0;
+                transform: translateY(20px);
+            }
+            to {
+                opacity: 1;
+                transform: translateY(0);
+            }
+        }
+
+        .message-avatar {
+            width: 36px;
+            height: 36px;
+            border-radius: 50%;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 1.2em;
+            flex-shrink: 0;
+        }
+
+        .user-avatar {
+            background: linear-gradient(45deg, #667eea, #764ba2);
+        }
+
+        .bot-avatar {
+            background: linear-gradient(45deg, #4ade80, #22c55e);
+        }
+
+        .message-content {
+            background: rgba(255, 255, 255, 0.95);
+            color: #2d3748;
+            padding: 15px 20px;
+            border-radius: 18px;
+            max-width: 80%;
+            position: relative;
+            box-shadow: 0 4px 12px rgba(0, 0, 0, 0.1);
+        }
+
+        .user .message-content {
+            background: linear-gradient(45deg, #667eea, #764ba2);
+            color: white;
+        }
+
+        .chat-input-area {
+            padding: 20px 25px;
+            border-top: 1px solid rgba(255, 255, 255, 0.2);
+        }
+
+        .input-container {
+            display: flex;
+            gap: 12px;
+            align-items: center;
+        }
+
+        .chat-input {
+            flex: 1;
+            background: rgba(255, 255, 255, 0.1);
+            border: 2px solid rgba(255, 255, 255, 0.2);
+            border-radius: 25px;
+            padding: 15px 20px;
+            color: white;
+            font-size: 1em;
+            outline: none;
+            transition: all 0.3s ease;
+        }
+
+        .chat-input:focus {
+            border-color: rgba(255, 255, 255, 0.5);
+            background: rgba(255, 255, 255, 0.15);
+        }
+
+        .chat-input::placeholder {
+            color: rgba(255, 255, 255, 0.6);
+        }
+
+        .send-button {
+            background: linear-gradient(45deg, #4ade80, #22c55e);
+            border: none;
+            border-radius: 50%;
+            width: 50px;
+            height: 50px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            cursor: pointer;
+            transition: all 0.3s ease;
+            font-size: 1.2em;
+        }
+
+        .send-button:hover {
+            transform: scale(1.1);
+            box-shadow: 0 8px 20px rgba(74, 222, 128, 0.4);
+        }
+
+        .send-button:disabled {
+            background: rgba(255, 255, 255, 0.2);
+            cursor: not-allowed;
+            transform: none;
+        }
+
+        .right-panel {
+            display: flex;
+            flex-direction: column;
+            gap: 25px;
+        }
+
+        .document-info {
+            background: rgba(255, 255, 255, 0.1);
+            backdrop-filter: blur(20px);
+            border-radius: 20px;
+            padding: 25px;
+            border: 1px solid rgba(255, 255, 255, 0.2);
+        }
+
+        .section-title {
+            font-size: 1.3em;
+            font-weight: bold;
+            margin-bottom: 20px;
+            display: flex;
+            align-items: center;
+            gap: 10px;
+        }
+
+        .info-item {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            padding: 12px 0;
+            border-bottom: 1px solid rgba(255, 255, 255, 0.1);
+        }
+
+        .info-item:last-child {
+            border-bottom: none;
+        }
+
+        .info-label {
+            color: rgba(255, 255, 255, 0.8);
+            font-size: 0.9em;
+        }
+
+        .info-value {
+            font-weight: 600;
+        }
+
+        .quiz-section {
+            background: rgba(255, 255, 255, 0.1);
+            backdrop-filter: blur(20px);
+            border-radius: 20px;
+            padding: 25px;
+            border: 1px solid rgba(255, 255, 255, 0.2);
+        }
+
+        .quiz-content {
+            text-align: center;
+            padding: 20px 0;
+        }
+
+        .quiz-question-container {
+            background: rgba(255, 255, 255, 0.1);
+            border-radius: 15px;
+            padding: 25px;
+            margin-bottom: 20px;
+        }
+
+        .quiz-question {
+            font-size: 1.1em;
+            margin-bottom: 20px;
+            line-height: 1.5;
+        }
+
+        .quiz-options {
+            display: flex;
+            flex-direction: column;
+            gap: 12px;
+        }
+
+        .quiz-option {
+            background: rgba(255, 255, 255, 0.1);
+            border: 2px solid rgba(255, 255, 255, 0.2);
+            border-radius: 12px;
+            padding: 15px 20px;
+            cursor: pointer;
+            transition: all 0.3s ease;
+            text-align: left;
+        }
+
+        .quiz-option:hover {
+            background: rgba(255, 255, 255, 0.2);
+            border-color: rgba(255, 255, 255, 0.4);
+        }
+
+        .quiz-option.selected {
+            background: rgba(103, 126, 234, 0.3);
+            border-color: #667eea;
+        }
+
+        .quiz-option.correct {
+            background: rgba(74, 222, 128, 0.3);
+            border-color: #4ade80;
+        }
+
+        .quiz-option.incorrect {
+            background: rgba(239, 68, 68, 0.3);
+            border-color: #ef4444;
+        }
+
+        .quiz-controls {
+            display: flex;
+            gap: 15px;
+            justify-content: center;
+            margin-top: 20px;
+        }
+
+        .quiz-button {
+            background: linear-gradient(45deg, #667eea, #764ba2);
+            color: white;
+            border: none;
+            border-radius: 25px;
+            padding: 12px 24px;
+            cursor: pointer;
+            font-size: 1em;
+            font-weight: 500;
+            transition: all 0.3s ease;
+        }
+
+        .quiz-button:hover {
+            transform: translateY(-2px);
+            box-shadow: 0 8px 20px rgba(103, 126, 234, 0.4);
+        }
+
+        .quiz-button.primary {
+            background: linear-gradient(45deg, #4ade80, #22c55e);
+        }
+
+        .quiz-score {
+            font-size: 2.5em;
+            font-weight: bold;
+            margin-bottom: 15px;
+            background: linear-gradient(45deg, #4ade80, #22c55e);
+            -webkit-background-clip: text;
+            -webkit-text-fill-color: transparent;
+        }
+
+        .typing-indicator {
+            display: none;
+            padding: 15px 20px;
+            background: rgba(255, 255, 255, 0.1);
+            border-radius: 15px;
+            margin-bottom: 15px;
+            animation: pulse 1.5s infinite;
+        }
+
+        @keyframes pulse {
+            0%, 100% { opacity: 0.7; }
+            50% { opacity: 1; }
+        }
+
+        .suggestions {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 8px;
+            margin-top: 15px;
+            padding: 0 25px;
+        }
+
+        .suggestion {
+            background: rgba(255, 255, 255, 0.1);
+            border: 1px solid rgba(255, 255, 255, 0.2);
+            border-radius: 20px;
+            padding: 8px 16px;
+            font-size: 0.85em;
+            cursor: pointer;
+            transition: all 0.3s ease;
+        }
+
+        .suggestion:hover {
+            background: rgba(255, 255, 255, 0.2);
+            transform: translateY(-2px);
+        }
+
+        .loading-dots::after {
+            content: '';
+            animation: dots 1.5s steps(4, end) infinite;
+        }
+
+        @keyframes dots {
+            0%, 20% { content: ''; }
+            40% { content: '.'; }
+            60% { content: '..'; }
+            80%, 100% { content: '...'; }
+        }
+
+        .file-input {
+            display: none;
+        }
+
+        @media (max-width: 1024px) {
+            .main-container {
+                grid-template-columns: 1fr;
+                gap: 20px;
+            }
+            
+            .right-panel {
+                order: -1;
+            }
+        }
+
+        @media (max-width: 768px) {
+            .header-content {
+                flex-direction: column;
+                gap: 15px;
+            }
+            
+            .main-container {
+                padding: 20px 15px;
+            }
+            
+            .upload-zone {
+                padding: 30px 15px;
+            }
+            
+            .chat-container {
+                height: 400px;
+            }
+        }
+
+        /* Enhanced animations */
+        .fade-in {
+            animation: fadeIn 0.5s ease-out forwards;
+        }
+
+        @keyframes fadeIn {
+            from {
+                opacity: 0;
+                transform: translateY(20px);
+            }
+            to {
+                opacity: 1;
+                transform: translateY(0);
+            }
+        }
+
+        .scale-in {
+            animation: scaleIn 0.3s ease-out forwards;
+        }
+
+        @keyframes scaleIn {
+            from {
+                opacity: 0;
+                transform: scale(0.8);
+            }
+            to {
+                opacity: 1;
+                transform: scale(1);
+            }
+        }
+    </style>
+</head>
+<body>
+    <header class="header">
+        <div class="header-content">
+            <div class="logo">
+                🧠 StudyMate AI
+                <div class="status-badge">
+                    <span id="statusText">Ready</span>
+                </div>
+            </div>
+            <div style="font-size: 0.9em; color: rgba(255,255,255,0.8);">
+                PDF-Based Q&A System for Students
+            </div>
+        </div>
+    </header>
+
+    <div class="main-container">
+        <div class="left-panel">
+            <!-- Upload Section -->
+            <div class="upload-section">
+                <div class="upload-zone" id="uploadZone">
+                    <input type="file" id="fileInput" class="file-input" accept=".pdf,.docx,.txt">
+                    <div class="upload-content">
+                        <div class="upload-icon" id="uploadIcon">📚</div>
+                        <div class="upload-text" id="uploadText">Drop your PDF here or click to upload</div>
+                        <div class="upload-subtext">Supports PDF, DOCX, and TXT files</div>
+                    </div>
+                    <div class="progress-bar" id="progressBar">
+                        <div class="progress-fill" id="progressFill"></div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Chat Section -->
+            <div class="chat-container">
+                <div class="chat-header">
+                    <div class="bot-avatar">🤖</div>
+                    <div>
+                        <div style="font-weight: 600;">StudyMate Assistant</div>
+                        <div style="font-size: 0.8em; opacity: 0.8;">Ask questions about your document</div>
+                    </div>
+                </div>
+                <div class="chat-messages" id="chatMessages">
+                    <div class="message">
+                        <div class="message-avatar bot-avatar">🤖</div>
+                        <div class="message-content">
+                            Welcome to StudyMate AI! Upload a document and I'll help you understand it better by answering your questions and generating personalized quizzes.
+                        </div>
+                    </div>
+                </div>
+                <div class="typing-indicator" id="typingIndicator">
+                    <span class="loading-dots">AI is analyzing</span>
+                </div>
+                <div class="suggestions" id="suggestions" style="display: none;">
+                    <div class="suggestion" onclick="askQuestion('What is the main topic?')">📝 Main Topic</div>
+                    <div class="suggestion" onclick="askQuestion('Summarize key points')">📋 Summary</div>
+                    <div class="suggestion" onclick="askQuestion('What are the important concepts?')">💡 Key Concepts</div>
+                    <div class="suggestion" onclick="askQuestion('Generate quiz questions')">❓ Make Quiz</div>
+                </div>
+                <div class="chat-input-area">
+                    <div class="input-container">
+                        <input type="text" class="chat-input" id="chatInput" 
+                               placeholder="Upload a document first to start asking questions..." disabled>
+                        <button class="send-button" id="sendButton" onclick="sendMessage()" disabled>
+                            🚀
+                        </button>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <div class="right-panel">
+            <!-- Document Info -->
+            <div class="document-info" id="documentInfo" style="display: none;">
+                <div class="section-title">📄 Document Analysis</div>
+                <div class="info-item">
+                    <span class="info-label">File Name:</span>
+                    <span class="info-value" id="fileName">-</span>
+                </div>
+                <div class="info-item">
+                    <span class="info-label">Pages/Length:</span>
+                    <span class="info-value" id="docLength">-</span>
+                </div>
+                <div class="info-item">
+                    <span class="info-label">Word Count:</span>
+                    <span class="info-value" id="wordCount">-</span>
+                </div>
+                <div class="info-item">
+                    <span class="info-label">Reading Time:</span>
+                    <span class="info-value" id="readingTime">-</span>
+                </div>
+                <div class="info-item">
+                    <span class="info-label">Complexity:</span>
+                    <span class="info-value" id="complexity">-</span>
+                </div>
+            </div>
+
+            <!-- Quiz Section -->
+            <div class="quiz-section" id="quizSection">
+                <div class="section-title">🧩 Smart Quiz</div>
+                <div class="quiz-content" id="quizContent">
+                    <div style="text-align: center; padding: 40px 20px;">
+                        <div style="font-size: 3em; margin-bottom: 15px; opacity: 0.6;">📚</div>
+                        <div style="font-size: 1.1em; margin-bottom: 10px;">No Document Uploaded</div>
+                        <div style="font-size: 0.9em; opacity: 0.8;">Upload a document to generate personalized quiz questions</div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        // Global Variables
+        let documentContent = '';
+        let documentChunks = [];
+        let currentQuiz = [];
+        let currentQuestionIndex = 0;
+        let quizAnswers = [];
+        let fileName = '';
+
+        // AI Knowledge Base - More sophisticated responses
+        const knowledgeBase = {
+            patterns: {
+                greeting: /^(hi|hello|hey|good morning|good afternoon)/i,
+                summary: /(summary|summarize|sum up|overview|main points)/i,
+                definition: /(what is|define|meaning of|explain)/i,
+                question: /(how|why|when|where|who|what)/i,
+                concept: /(concept|idea|theory|principle)/i,
+                important: /(important|key|main|significant|crucial)/i,
+                example: /(example|instance|case|illustration)/i,
+                comparison: /(compare|difference|similar|contrast)/i,
+                quiz: /(quiz|test|question|exam|assessment)/i
+            }
+        };
+
+        // Initialize Application
+        document.addEventListener('DOMContentLoaded', function() {
+            setupEventListeners();
+            initializeApp();
+        });
+
+        function initializeApp() {
+            console.log('StudyMate AI initialized');
+            // Add subtle animations
+            setTimeout(() => {
+                document.querySelector('.upload-section').classList.add('fade-in');
+            }, 200);
+            setTimeout(() => {
+                document.querySelector('.chat-container').classList.add('fade-in');
+            }, 400);
+        }
+
+        function setupEventListeners() {
+            const uploadZone = document.getElementById('uploadZone');
+            const fileInput = document.getElementById('fileInput');
+            const chatInput = document.getElementById('chatInput');
+
+            // File upload events
+            uploadZone.addEventListener('click', () => fileInput.click());
+            uploadZone.addEventListener('dragover', handleDragOver);
+            uploadZone.addEventListener('dragleave', handleDragLeave);
+            uploadZone.addEventListener('drop', handleFileDrop);
+            fileInput.addEventListener('change', handleFileSelect);
+
+            // Chat events
+            chatInput.addEventListener('keypress', (e) => {
+                if (e.key === 'Enter') sendMessage();
+            });
+
+            // Prevent default drag behaviors
+            ['dragenter', 'dragover', 'dragleave', 'drop'].forEach(eventName => {
+                document.body.addEventListener(eventName, preventDefaults, false);
+            });
+        }
+
+        function preventDefaults(e) {
+            e.preventDefault();
+            e.stopPropagation();
+        }
+
+        function handleDragOver(e) {
+            e.preventDefault();
+            e.currentTarget.classList.add('processing');
+        }
+
+        function handleDragLeave(e) {
+            e.preventDefault();
+            e.currentTarget.classList.remove('processing');
+        }
+
+        function handleFileDrop(e) {
+            e.preventDefault();
+            const files = e.dataTransfer.files;
+            if (files.length > 0) {
+                handleFile(files[0]);
+            }
+            e.currentTarget.classList.remove('processing');
+        }
+
+        function handleFileSelect(e) {
+            const file = e.target.files[0];
+            if (file) {
+                handleFile(file);
+            }
+        }
+
+        async function handleFile(file) {
+            fileName = file.name;
+            updateStatus('Processing');
+            showProgress();
+            
+            try {
+                if (file.type === 'application/pdf') {
+                    await processPDF(file);
+                } else if (file.type === 'application/vnd.openxmlformats-officedocument.wordprocessingml.document') {
+                    await processDocx(file);
+                } else if (file.type === 'text/plain') {
+                    await processText(file);
+                } else {
+                    throw new Error('Unsupported file type');
+                }
+                
+                analyzeDocument();
+                generateQuiz();
+                enableChat();
+                updateUploadSuccess();
+                updateStatus('Ready');
+                
+            } catch (error) {
+                console.error('Error processing file:', error);
+                showError('Error processing file. Please try again.');
+                updateStatus('Error');
+            }
+        }
+
+        async function processPDF(file) {
+            const arrayBuffer = await file.arrayBuffer();
+            const pdf = await pdfjsLib.getDocument(arrayBuffer).promise;
+            let fullText = '';
+            
+            for (let i = 1; i <= pdf.numPages; i++) {
+                updateProgress((i / pdf.numPages) * 100);
+                const page = await pdf.getPage(i);
+                const textContent = await page.getTextContent();
+                const pageText = textContent.items.map(item => item.str).join(' ');
+                fullText += pageText + '\n';
+            }
+            
+            documentContent = fullText;
+            createDocumentChunks(fullText);
+        }
+
+        async function processDocx(file) {
+            const arrayBuffer = await file.arrayBuffer();
+            const result = await mammoth.extractRawText({ arrayBuffer });
+            documentContent = result.value;
+            createDocumentChunks(documentContent);
+            updateProgress(100);
+        }
+
+        async function processText(file) {
+            const text = await file.text();
+            documentContent = text;
+            createDocumentChunks(text);
+            updateProgress(100);
+        }
+
+        function createDocumentChunks(text) {
+            // Split document into meaningful chunks for better Q&A
+            const sentences = text.split(/[.!?]+/).filter(s => s.trim().length > 0);
+            const chunkSize = 5; // 5 sentences per chunk
+            
+            documentChunks = [];
+            for (let i = 0; i < sentences.length; i += chunkSize) {
+                const chunk = sentences.slice(i, i + chunkSize).join('. ').trim();
+                if (chunk.length > 50) { // Only add meaningful chunks
+                    documentChunks.push(chunk);
+                }
+            }
+        }
+
+        function analyzeDocument() {
+            const words = documentContent.split(/\s+/).length;
+            const sentences = documentContent.split(/[.!?]+/).length;
+            const avgWordsPerSentence = Math.round(words / sentences);
+            const readingTimeMinutes = Math.ceil(words / 250); // 250 words per minute
+            
+            let complexity = 'Beginner';
+            if (avgWordsPerSentence > 20) complexity = 'Advanced';
+            else if (avgWordsPerSentence > 15) complexity = 'Intermediate';
+            
+            // Update document info
+            document.getElementById('documentInfo').style.display = 'block';
+            document.getElementById('fileName').textContent = fileName;
+            document.getElementById('docLength').textContent = getDocumentLength();
+            document.getElementById('wordCount').textContent = words.toLocaleString();
+            document.getElementById('readingTime').textContent = `${readingTimeMinutes} min`;
+            document.getElementById('complexity').textContent = complexity;
+            
+            // Fade in animation
+            document.getElementById('documentInfo').classList.add('fade-in');
+            
+            // Add welcome message with document context
+            addBotMessage(`I've analyzed "${fileName}" successfully! It contains ${words.toLocaleString()} words with ${complexity.toLowerCase()} complexity. Feel free to ask me any questions about the content.`);
+        }
+
+        function getDocumentLength() {
+            if (fileName.endsWith('.pdf')) {
+                // Estimate pages based on word count (assuming ~300 words per page)
+                const estimatedPages = Math.ceil(documentContent.split(/\s+/).length / 300);
+                return `~${estimatedPages} pages`;
+            }
+            return `${Math.round(documentContent.length / 1024)} KB`;
+        }
+
+        function generateQuiz() {
+            if (!documentContent) return;
+            
+            // Extract key concepts and generate questions
+            const keyTerms = extractKeyTerms(documentContent);
+            const concepts = extractConcepts(documentContent);
+            
+            currentQuiz = [];
+            
+            // Generate different types of questions
+            if (keyTerms.length > 0) {
+                currentQuiz.push(generateDefinitionQuestion(keyTerms));
+            }
+            
+            if (concepts.length > 0) {
+                currentQuiz.push(generateConceptQuestion(concepts));
+                currentQuiz.push(generateApplicationQuestion(concepts));
+            }
+            
+            // Add a comprehension question
+            currentQuiz.push(generateComprehensionQuestion());
+            
+            if (currentQuiz.length > 0) {
+                displayQuizInterface();
+            }
+        }
+
+        function extractKeyTerms(text) {
+            // Simple term extraction - look for capitalized words and phrases
+            const terms = [];
+            const sentences = text.split(/[.!?]+/);
+            
+            sentences.forEach(sentence => {
+                // Find terms that appear multiple times and are capitalized
+                const words = sentence.match(/\b[A-Z][a-z]+(?:\s[A-Z][a-z]+)*\b/g);
+                if (words) {
+                    terms.push(...words.filter(word => word.length > 3));
+                }
+            });
+            
+            // Return most frequent terms
+            const termFreq = {};
+            terms.forEach(term => {
+                termFreq[term] = (termFreq[term] || 0) + 1;
+            });
+            
+            return Object.entries(termFreq)
+                .filter(([term, freq]) => freq > 1)
+                .sort(([,a], [,b]) => b - a)
+                .slice(0, 10)
+                .map(([term]) => term);
+        }
+
+        function extractConcepts(text) {
+            // Look for sentences that likely contain important concepts
+            const sentences = text.split(/[.!?]+/);
+            const conceptIndicators = [
+                'is defined as', 'refers to', 'means that', 'is the process',
+                'is a method', 'is a technique', 'is a concept', 'involves',
+                'consists of', 'is characterized by', 'principle of', 'theory of'
+            ];
+            
+            const concepts = [];
+            sentences.forEach(sentence => {
+                const lowerSentence = sentence.toLowerCase();
+                if (conceptIndicators.some(indicator => lowerSentence.includes(indicator))) {
+                    concepts.push(sentence.trim());
+                }
+            });
+            
+            return concepts.slice(0, 5);
+        }
+
+        function generateDefinitionQuestion(terms) {
+            const term = terms[Math.floor(Math.random() * terms.length)];
+            const context = findContextForTerm(term);
+            
+            return {
+                type: 'definition',
+                question: `What is ${term} according to the document?`,
+                options: generateDefinitionOptions(term, context),
+                correct: 0,
+                explanation: `Based on the document context: ${context.substring(0, 150)}...`
+            };
+        }
+
+        function generateConceptQuestion(concepts) {
+            const concept = concepts[Math.floor(Math.random() * concepts.length)];
+            const question = concept.split(' ').slice(0, 10).join(' ') + '...';
+            
+            return {
+                type: 'concept',
+                question: `Which statement best completes this concept: "${question}"`,
+                options: generateConceptOptions(concept),
+                correct: 0,
+                explanation: `The complete concept from the document is: ${concept}`
+            };
+        }
+
+        function generateApplicationQuestion(concepts) {
+            return {
+                type: 'application',
+                question: 'Based on the document content, which of the following applications would be most relevant?',
+                options: [
+                    'Practical implementation of the discussed concepts',
+                    'Theoretical analysis only',
+                    'Historical context examination',
+                    'Unrelated external factors'
+                ],
+                correct: 0,
+                explanation: 'The document focuses on practical applications of the discussed concepts.'
+            };
+        }
+
+        function generateComprehensionQuestion() {
+            const sentences = documentContent.split(/[.!?]+/).filter(s => s.trim().length > 50);
+            const randomSentence = sentences[Math.floor(Math.random() * sentences.length)];
+            
+            return {
+                type: 'comprehension',
+                question: 'What is the main idea expressed in the document?',
+                options: [
+                    'The primary concept discussed in the material',
+                    'Secondary supporting details',
+                    'Background information only',
+                    'Unrelated tangential topics'
+                ],
+                correct: 0,
+                explanation: 'The document primarily focuses on the main concepts and their practical applications.'
+            };
+        }
+
+        function findContextForTerm(term) {
+            const sentences = documentContent.split(/[.!?]+/);
+            const contextSentence = sentences.find(sentence => 
+                sentence.toLowerCase().includes(term.toLowerCase())
+            );
+            return contextSentence || 'Context not found in document.';
+        }
+
+        function generateDefinitionOptions(term, context) {
+            const correctDefinition = extractDefinitionFromContext(context, term);
+            return [
+                correctDefinition,
+                'An unrelated concept from a different field',
+                'A general term with no specific meaning',
+                'A historical reference not covered in the document'
+            ];
+        }
+
+        function generateConceptOptions(concept) {
+            const words = concept.split(' ');
+            const completion = words.slice(Math.floor(words.length * 0.6)).join(' ');
+            
+            return [
+                completion,
+                'leads to completely different outcomes',
+                'is not mentioned in the document',
+                'contradicts the main theme'
+            ];
+        }
+
+        function extractDefinitionFromContext(context, term) {
+            // Try to extract a definition from the context
+            const sentences = context.split(/[.!?]+/);
+            const definitionSentence = sentences.find(sentence => 
+                sentence.toLowerCase().includes(term.toLowerCase())
+            );
+            
+            if (definitionSentence) {
+                const words = definitionSentence.trim().split(' ');
+                return words.slice(0, 15).join(' ') + (words.length > 15 ? '...' : '');
+            }
+            
+            return `The concept as described in the document context`;
+        }
+
+        function displayQuizInterface() {
+            currentQuestionIndex = 0;
+            quizAnswers = [];
+            showCurrentQuestion();
+        }
+
+        function showCurrentQuestion() {
+            if (currentQuestionIndex >= currentQuiz.length) {
+                showQuizResults();
+                return;
+            }
+
+            const question = currentQuiz[currentQuestionIndex];
+            const quizContent = document.getElementById('quizContent');
+            
+            quizContent.innerHTML = `
+                <div class="quiz-question-container scale-in">
+                    <div style="text-align: center; margin-bottom: 20px;">
+                        <span style="font-size: 0.9em; opacity: 0.8;">Question ${currentQuestionIndex + 1} of ${currentQuiz.length}</span>
+                    </div>
+                    <div class="quiz-question">${question.question}</div>
+                    <div class="quiz-options" id="quizOptions">
+                        ${question.options.map((option, index) => `
+                            <div class="quiz-option" onclick="selectQuizOption(${index})" data-index="${index}">
+                                ${String.fromCharCode(65 + index)}. ${option}
+                            </div>
+                        `).join('')}
+                    </div>
+                    <div class="quiz-controls">
+                        <button class="quiz-button" onclick="submitAnswer()" id="submitBtn" disabled>
+                            Submit Answer
+                        </button>
+                    </div>
+                </div>
+            `;
+        }
+
+        function selectQuizOption(index) {
+            // Remove previous selections
+            document.querySelectorAll('.quiz-option').forEach(option => {
+                option.classList.remove('selected');
+            });
+            
+            // Select current option
+            const selectedOption = document.querySelector(`[data-index="${index}"]`);
+            selectedOption.classList.add('selected');
+            
+            // Enable submit button
+            document.getElementById('submitBtn').disabled = false;
+            
+            // Store the answer
+            quizAnswers[currentQuestionIndex] = index;
+        }
+
+        function submitAnswer() {
+            const question = currentQuiz[currentQuestionIndex];
+            const userAnswer = quizAnswers[currentQuestionIndex];
+            const options = document.querySelectorAll('.quiz-option');
+            
+            // Show correct/incorrect
+            options.forEach((option, index) => {
+                option.onclick = null; // Disable clicking
+                if (index === question.correct) {
+                    option.classList.add('correct');
+                } else if (index === userAnswer && index !== question.correct) {
+                    option.classList.add('incorrect');
+                }
+            });
+            
+            // Show explanation
+            const explanation = document.createElement('div');
+            explanation.style.cssText = `
+                background: rgba(255,255,255,0.1);
+                padding: 15px;
+                border-radius: 10px;
+                margin-top: 15px;
+                font-size: 0.9em;
+                line-height: 1.4;
+            `;
+            explanation.innerHTML = `<strong>Explanation:</strong> ${question.explanation}`;
+            
+            document.querySelector('.quiz-question-container').appendChild(explanation);
+            
+            // Update button
+            const submitBtn = document.getElementById('submitBtn');
+            submitBtn.textContent = currentQuestionIndex < currentQuiz.length - 1 ? 'Next Question' : 'Finish Quiz';
+            submitBtn.onclick = nextQuestion;
+            submitBtn.disabled = false;
+        }
+
+        function nextQuestion() {
+            currentQuestionIndex++;
+            showCurrentQuestion();
+        }
+
+        function showQuizResults() {
+            const correctAnswers = quizAnswers.filter((answer, index) => 
+                answer === currentQuiz[index].correct
+            ).length;
+            const percentage = Math.round((correctAnswers / currentQuiz.length) * 100);
+            
+            let performanceText = '';
+            let emoji = '';
+            
+            if (percentage >= 90) {
+                performanceText = 'Excellent! You have mastered this material.';
+                emoji = '🎉';
+            } else if (percentage >= 70) {
+                performanceText = 'Good job! You understand most concepts well.';
+                emoji = '👏';
+            } else if (percentage >= 50) {
+                performanceText = 'Not bad! Consider reviewing the material again.';
+                emoji = '📚';
+            } else {
+                performanceText = 'Keep studying! The material needs more attention.';
+                emoji = '💪';
+            }
+            
+            document.getElementById('quizContent').innerHTML = `
+                <div style="text-align: center;" class="scale-in">
+                    <div style="font-size: 4em; margin-bottom: 20px;">${emoji}</div>
+                    <div class="quiz-score">${percentage}%</div>
+                    <div style="font-size: 1.1em; margin-bottom: 15px;">
+                        ${correctAnswers} out of ${currentQuiz.length} correct
+                    </div>
+                    <div style="opacity: 0.9; margin-bottom: 25px;">
+                        ${performanceText}
+                    </div>
+                    <div class="quiz-controls">
+                        <button class="quiz-button primary" onclick="generateQuiz()">
+                            Generate New Quiz
+                        </button>
+                        <button class="quiz-button" onclick="reviewAnswers()">
+                            Review Answers
+                        </button>
+                    </div>
+                </div>
+            `;
+            
+            // Add achievement message to chat
+            addBotMessage(`Great job on the quiz! You scored ${percentage}% (${correctAnswers}/${currentQuiz.length}). ${performanceText}`);
+        }
+
+        function reviewAnswers() {
+            let reviewHtml = '<div class="quiz-question-container"><h3 style="margin-bottom: 20px;">📋 Quiz Review</h3>';
+            
+            currentQuiz.forEach((question, index) => {
+                const userAnswer = quizAnswers[index];
+                const isCorrect = userAnswer === question.correct;
+                
+                reviewHtml += `
+                    <div style="margin-bottom: 20px; padding: 15px; background: rgba(255,255,255,0.05); border-radius: 10px;">
+                        <div style="font-weight: bold; margin-bottom: 10px;">Q${index + 1}: ${question.question}</div>
+                        <div style="margin-bottom: 8px;">Your answer: <span style="color: ${isCorrect ? '#4ade80' : '#ef4444'}">${question.options[userAnswer] || 'Not answered'}</span></div>
+                        ${!isCorrect ? `<div style="margin-bottom: 8px;">Correct answer: <span style="color: #4ade80">${question.options[question.correct]}</span></div>` : ''}
+                        <div style="font-size: 0.9em; opacity: 0.8;">${question.explanation}</div>
+                    </div>
+                `;
+            });
+            
+            reviewHtml += `
+                <div style="text-align: center; margin-top: 20px;">
+                    <button class="quiz-button" onclick="generateQuiz()">Back to Quiz</button>
+                </div>
+            </div>`;
+            
+            document.getElementById('quizContent').innerHTML = reviewHtml;
+        }
+
+        function enableChat() {
+            document.getElementById('chatInput').disabled = false;
+            document.getElementById('sendButton').disabled = false;
+            document.getElementById('chatInput').placeholder = "Ask me anything about your document...";
+            document.getElementById('suggestions').style.display = 'flex';
+        }
+
+        function sendMessage() {
+            const input = document.getElementById('chatInput');
+            const message = input.value.trim();
+            
+            if (!message) return;
+            
+            addUserMessage(message);
+            input.value = '';
+            
+            showTyping();
+            
+            // Generate intelligent response based on document content
+            setTimeout(() => {
+                hideTyping();
+                const response = generateIntelligentResponse(message);
+                addBotMessage(response);
+            }, 1000 + Math.random() * 2000);
+        }
+
+        function askQuestion(question) {
+            document.getElementById('chatInput').value = question;
+            sendMessage();
+        }
+
+        function generateIntelligentResponse(userMessage) {
+            const lowerMessage = userMessage.toLowerCase();
+            
+            // Greeting responses
+            if (knowledgeBase.patterns.greeting.test(lowerMessage)) {
+                return "Hello! I'm here to help you understand your document better. What would you like to know?";
+            }
+            
+            // Quiz generation
+            if (knowledgeBase.patterns.quiz.test(lowerMessage)) {
+                generateQuiz();
+                return "I've generated a new personalized quiz based on your document! Check the quiz section on the right to test your knowledge.";
+            }
+            
+            // Summary requests
+            if (knowledgeBase.patterns.summary.test(lowerMessage)) {
+                return generateSummary();
+            }
+            
+            // Definition requests
+            if (knowledgeBase.patterns.definition.test(lowerMessage)) {
+                const term = extractTermFromQuestion(userMessage);
+                return generateDefinitionResponse(term);
+            }
+            
+            // Concept explanations
+            if (knowledgeBase.patterns.concept.test(lowerMessage)) {
+                return generateConceptResponse(userMessage);
+            }
+            
+            // Question-based responses
+            if (knowledgeBase.patterns.question.test(lowerMessage)) {
+                return generateQuestionResponse(userMessage);
+            }
+            
+            // Default intelligent response
+            return generateContextualResponse(userMessage);
+        }
+
+        function generateSummary() {
+            if (!documentContent) return "Please upload a document first.";
+            
+            const sentences = documentContent.split(/[.!?]+/).filter(s => s.trim().length > 30);
+            const keyPoints = sentences.slice(0, 3).map(s => s.trim());
+            
+            return `Here's a summary of your document:\n\n${keyPoints.map((point, index) => `${index + 1}. ${point.substring(0, 100)}...`).join('\n\n')}\n\nWould you like me to elaborate on any of these points?`;
+        }
+
+        function extractTermFromQuestion(message) {
+            // Simple extraction - look for quoted terms or capitalized words
+            const quoted = message.match(/"([^"]+)"/);
+            if (quoted) return quoted[1];
+            
+            const words = message.split(' ');
+            const capitalizedWord = words.find(word => /^[A-Z][a-z]+/.test(word));
+            return capitalizedWord || 'the concept';
+        }
+
+        function generateDefinitionResponse(term) {
+            if (!documentContent) return "Please upload a document first.";
+            
+            const context = findContextForTerm(term);
+            if (context !== 'Context not found in document.') {
+                return `Based on your document, ${term} is described as: ${context.substring(0, 200)}... Would you like me to find more information about ${term}?`;
+            }
+            
+            return `I couldn't find a specific definition for "${term}" in your document. Could you provide more context or ask about other terms mentioned in the material?`;
+        }
+
+        function generateConceptResponse(message) {
+            const keyTerms = extractKeyTerms(documentContent);
+            if (keyTerms.length > 0) {
+                const randomTerm = keyTerms[Math.floor(Math.random() * keyTerms.length)];
+                const context = findContextForTerm(randomTerm);
+                
+                return `One important concept in your document is "${randomTerm}". ${context.substring(0, 150)}... Would you like me to explain other concepts or go deeper into this one?`;
+            }
+            
+            return "I can help explain concepts from your document. What specific concept would you like me to focus on?";
+        }
+
+        function generateQuestionResponse(userMessage) {
+            // Try to find relevant information based on the question
+            const questionWords = userMessage.toLowerCase().split(' ');
+            const relevantChunks = documentChunks.filter(chunk => {
+                const chunkLower = chunk.toLowerCase();
+                return questionWords.some(word => word.length > 3 && chunkLower.includes(word));
+            });
+            
+            if (relevantChunks.length > 0) {
+                const bestMatch = relevantChunks[0];
+                return `Based on your document: ${bestMatch.substring(0, 300)}... Does this answer your question? Feel free to ask for more details!`;
+            }
+            
+            return "I'd be happy to help answer that! Could you be more specific about what aspect of the document you're asking about? I can search through the content more effectively with additional context.";
+        }
+
+        function generateContextualResponse(message) {
+            // Fallback response using document context
+            const words = message.toLowerCase().split(' ');
+            const relevantChunk = documentChunks.find(chunk => {
+                const chunkLower = chunk.toLowerCase();
+                return words.some(word => word.length > 4 && chunkLower.includes(word));
+            });
+            
+            if (relevantChunk) {
+                return `I found relevant information in your document: ${relevantChunk.substring(0, 250)}... Would you like me to elaborate on this or search for more specific information?`;
+            }
+            
+            return "I understand you're asking about the document content. While I may not have found the exact information you're looking for, I can help you explore the material in different ways. Try asking about specific topics, requesting a summary, or generating quiz questions to test your understanding.";
+        }
+
+        function addUserMessage(message) {
+            const chatMessages = document.getElementById('chatMessages');
+            const messageElement = document.createElement('div');
+            messageElement.className = 'message user';
+            messageElement.innerHTML = `
+                <div class="message-avatar user-avatar">👤</div>
+                <div class="message-content">${message}</div>
+            `;
+            chatMessages.appendChild(messageElement);
+            chatMessages.scrollTop = chatMessages.scrollHeight;
+        }
+
+        function addBotMessage(message) {
+            const chatMessages = document.getElementById('chatMessages');
+            const messageElement = document.createElement('div');
+            messageElement.className = 'message';
+            messageElement.innerHTML = `
+                <div class="message-avatar bot-avatar">🤖</div>
+                <div class="message-content">${message}</div>
+            `;
+            chatMessages.appendChild(messageElement);
+            chatMessages.scrollTop = chatMessages.scrollHeight;
+        }
+
+        function showTyping() {
+            document.getElementById('typingIndicator').style.display = 'block';
+            document.getElementById('chatMessages').scrollTop = document.getElementById('chatMessages').scrollHeight;
+        }
+
+        function hideTyping() {
+            document.getElementById('typingIndicator').style.display = 'none';
+        }
+
+        function updateStatus(status) {
+            document.getElementById('statusText').textContent = status;
+            
+            const statusBadge = document.querySelector('.status-badge');
+            statusBadge.className = 'status-badge';
+            
+            if (status === 'Processing') {
+                statusBadge.style.background = 'linear-gradient(45deg, #f59e0b, #d97706)';
+            } else if (status === 'Error') {
+                statusBadge.style.background = 'linear-gradient(45deg, #ef4444, #dc2626)';
+            } else {
+                statusBadge.style.background = 'linear-gradient(45deg, #4ade80, #22c55e)';
+            }
+        }
+
+        function showProgress() {
+            document.getElementById('progressBar').style.display = 'block';
+        }
+
+        function updateProgress(percent) {
+            document.getElementById('progressFill').style.width = percent + '%';
+        }
+
+        function updateUploadSuccess() {
+            const uploadZone = document.getElementById('uploadZone');
+            uploadZone.classList.add('success');
+            
+            document.getElementById('uploadIcon').textContent = '✅';
+            document.getElementById('uploadText').textContent = `${fileName} uploaded successfully!`;
+            
+            setTimeout(() => {
+                document.getElementById('progressBar').style.display = 'none';
+            }, 1000);
+        }
+
+        function showError(message) {
+            const uploadZone = document.getElementById('uploadZone');
+            uploadZone.style.borderColor = '#ef4444';
+            uploadZone.style.background = 'rgba(239, 68, 68, 0.1)';
+            
+            document.getElementById('uploadIcon').textContent = '❌';
+            document.getElementById('uploadText').textContent = message;
+            
+            setTimeout(() => {
+                uploadZone.style.borderColor = 'rgba(255, 255, 255, 0.4)';
+                uploadZone.style.background = 'rgba(255, 255, 255, 0.05)';
+                document.getElementById('uploadIcon').textContent = '📚';
+                document.getElementById('uploadText').textContent = 'Drop your PDF here or click to upload';
+            }, 3000);
+        }
+    </script>
+</body>
+</html>
